@@ -448,7 +448,7 @@ const MOODS = [ // [do koliko sati, tekst, emoji, filter]
 let lastMood = '';
 function updateMood(t) {
   const h = t === null ? Infinity : (Date.now() - t) / 3600e3;
-  const [, txt, face, filter] = MOODS.find(m => h < m[0]);
+  const [, txt, face, filter] = MOODS.find(m => h < m[0]) || MOODS[MOODS.length - 1];
   if (txt === lastMood) return;
   lastMood = txt;
   document.getElementById('moodTxt').textContent = t === null ? 'Meda čeka prvu bombonu' : txt;
