@@ -7,7 +7,7 @@ export const SALE = [
   'Medved je zabrinut. Dva dana bez bombone, ovo nije normalno 🐻',
   'Alo bre, kesica bombona stoji neotvorena već 48h 🍬',
   'Hitno! Nivo šećera kritičan. Preporuka lekara: jedna bombona, odmah 😏',
-  'Dva dana suša. Gumeni meda je stupio u štrajk 🪧🧸',
+  'Dva dana pauze. Gumeni meda je stupio u štrajk 🪧🧸',
   'Bombone ne jedu same sebe, znate 😉',
 ];
 

@@ -110,8 +110,8 @@
   <div class="records">
     <div class="rec"><b id="rDay">7</b><span>rekord u jednom danu</span></div>
     <div class="rec"><b id="rStreak">0</b><span>najduži niz dana</span></div>
-    <div class="rec"><b id="rDrought">–</b><span>najduža suša</span></div>
-    <div class="rec"><b id="rMonth">–</b><span>najslađi mesec</span></div>
+    <div class="rec"><b id="rDrought">–</b><span>najduža pauza</span></div>
+    <div class="rec"><b id="rMonth">–</b><span>najvreliji mesec</span></div>
   </div>
 
   <div class="nav">
@@ -251,12 +251,12 @@ function renderRecords() {
     run = prev !== null && Math.round((t - prev) / 864e5) === 1 ? run + 1 : 1;
     best = Math.max(best, run); prev = t;
   }
-  // najduža suša (najveći razmak između dve bombone, uključujući trenutni)
+  // najduža pauza (najveći razmak između dve bombone, uključujući trenutni)
   const ts = entryTimes();
   let gap = 0;
   for (let i = 1; i < ts.length; i++) gap = Math.max(gap, ts[i] - ts[i - 1]);
   if (ts.length) gap = Math.max(gap, Date.now() - ts[ts.length - 1]);
-  // najslađi mesec
+  // najvreliji mesec
   const months = {};
   for (const k of keys) months[k.slice(0, 7)] = (months[k.slice(0, 7)] || 0) + data[k].length;
   let topM = null;

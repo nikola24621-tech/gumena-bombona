@@ -7,7 +7,7 @@ export function summary(n, m, monthIdx) {
   const base = `U ${mes} ste imali ${n} ${n % 10 === 1 && n % 100 !== 11 ? "bombonu" : bombonaWord(n)}`;
   if (n > m) return `${base} i oborili ste prošli mesec (${m})! 🏆🧸`;
   if (n === m) return `${base}, isto kao mesec pre. Stabilno 😎`;
-  return `${base}, a mesec pre ${m}. Ajde da ovaj bude slađi 😏`;
+  return `${base}, a mesec pre ${m}. Ajde da ovaj bude vreliji 🔥`;
 }
 
 export default async () => {
