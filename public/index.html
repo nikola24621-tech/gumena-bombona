@@ -137,6 +137,8 @@
     <p id="pushHint" class="muted"></p>
     <button class="pri" id="pushOn">Uključi notifikacije na ovom telefonu</button>
     <button id="testNotif">Pošalji probno obaveštenje</button>
+    <button id="pushOff">Isključi na ovom uređaju</button>
+    <p id="devList" class="muted"></p>
   </details>
   <p class="muted foot" id="privNote">Podaci se čuvaju samo u ovom browseru na ovom uređaju. Ništa se ne šalje na internet.</p>
 </div>
@@ -524,7 +526,7 @@ async function enablePush() {
   const { publicKey } = await (await fetch('/api/vapid')).json();
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(publicKey) });
-  const r = await api('subscribe', { pair: pairId, sub: sub.toJSON() });
+  const r = await api('subscribe', { pair: pairId, sub: sub.toJSON(), device: deviceId(), label: deviceLabel() });
   if (!r.ok) throw new Error('server ' + r.status);
   lastPinged = undefined; await pingLast();
   localStorage.setItem('gumena-bombona-push', '1');
@@ -547,9 +549,36 @@ async function refreshNotifUI() {
 document.getElementById('pushOn').onclick = () => enablePush().catch(err => {
   document.getElementById('pushHint').textContent = '⚠️ Nije uspelo: ' + err.message;
 });
+function deviceId() {
+  let id = localStorage.getItem('gumena-bombona-uredjaj');
+  if (!id) { id = newId(); localStorage.setItem('gumena-bombona-uredjaj', id); }
+  return id;
+}
+function deviceLabel() {
+  const ua = navigator.userAgent;
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /Macintosh/.test(ua) ? (navigator.maxTouchPoints > 1 ? 'iPad' : 'Mac') : /Windows/.test(ua) ? 'Windows računar' : 'računar';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) && !/iPhone|iPad/.test(ua) ? 'Chrome' : '';
+  return os + (br && !/iPhone|iPad|Android/.test(os) ? ` (${br})` : '') + (isStandalone() ? ', aplikacija' : '');
+}
+document.getElementById('pushOff').onclick = async () => {
+  const ep = await myEndpoint();
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration('/');
+    const sub = await reg?.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+  } catch {}
+  if (ep) await api('unsubscribe', { pair: pairId, endpoint: ep });
+  localStorage.removeItem('gumena-bombona-push');
+  document.getElementById('pushHint').textContent = ep ? 'Notifikacije su isključene na ovom uređaju.' : 'Na ovom uređaju notifikacije nisu bile uključene.';
+};
 document.getElementById('testNotif').onclick = async () => {
   const b = document.getElementById('testNotif');
-  try { const r = await api('test', { pair: pairId }); const j = await r.json(); b.textContent = `✓ Poslato na ${j.sent} telefon(a)`; }
+  try {
+    const r = await api('test', { pair: pairId }); const j = await r.json();
+    b.textContent = `✓ Poslato na ${j.sent} uređaj(a)`;
+    document.getElementById('devList').textContent = j.devices?.length ? 'Uključeno na: ' + j.devices.join(', ') : '';
+  }
   catch { b.textContent = '⚠️ Nije poslato'; }
 };
 window.refreshNotifUI = refreshNotifUI;

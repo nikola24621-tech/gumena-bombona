@@ -22,6 +22,17 @@ export const pick = a => a[Math.floor(Math.random() * a.length)];
 export const MONTHS = ['januaru','februaru','martu','aprilu','maju','junu','julu','avgustu','septembru','oktobru','novembru','decembru'];
 export const bombonaWord = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'bombona' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'bombone' : 'bombona'; };
 
+// naziv uređaja za prikaz; za starije pretplate pogađamo po push servisu
+export function subLabel(s) {
+  if (s.label) return s.label;
+  const e = s.endpoint || '';
+  if (e.includes('push.apple.com')) return 'Apple uređaj';
+  if (e.includes('fcm.googleapis.com')) return 'Chrome';
+  if (e.includes('mozilla.com')) return 'Firefox';
+  if (e.includes('notify.windows.com')) return 'Edge';
+  return 'nepoznat uređaj';
+}
+
 export const pairs = () => getStore({ name: 'parovi', consistency: 'strong' });
 const config = () => getStore({ name: 'podesavanja', consistency: 'strong' });
 

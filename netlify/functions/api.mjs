@@ -1,4 +1,4 @@
-import { pairs, vapid, validPair, sendToPair, json, ZELJE, pick } from './shared.mjs';
+import { pairs, vapid, validPair, sendToPair, json, ZELJE, pick, subLabel } from './shared.mjs';
 
 // /api/vapid, /api/subscribe, /api/ping, /api/test, /api/zelja
 export default async (req, context) => {
@@ -15,8 +15,11 @@ export default async (req, context) => {
   if (action === 'subscribe') {
     const s = body.sub;
     if (!s || typeof s.endpoint !== 'string' || !s.endpoint.startsWith('https://') || !s.keys) return json({ error: 'bad sub' }, 400);
-    rec.subs = (rec.subs || []).filter(x => x.endpoint !== s.endpoint);
-    rec.subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } });
+    const device = typeof body.device === 'string' ? body.device.slice(0, 40) : '';
+    const label = typeof body.label === 'string' ? body.label.slice(0, 40) : '';
+    // jedan uređaj = jedna pretplata (stara pretplata istog uređaja se zamenjuje)
+    rec.subs = (rec.subs || []).filter(x => x.endpoint !== s.endpoint && !(device && x.device === device));
+    rec.subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, device, label, at: Date.now() });
     rec.subs = rec.subs.slice(-10);
     await store.setJSON(body.pair, rec);
     return json({ ok: true, phones: rec.subs.length });
@@ -36,6 +39,13 @@ export default async (req, context) => {
     await store.setJSON(body.pair, rec);
     return json({ ok: true });
   }
+  if (action === 'unsubscribe') {
+    const ep = typeof body.endpoint === 'string' ? body.endpoint : '';
+    const before = (rec.subs || []).length;
+    rec.subs = (rec.subs || []).filter(x => x.endpoint !== ep);
+    await store.setJSON(body.pair, rec);
+    return json({ ok: true, removed: before - rec.subs.length });
+  }
   if (action === 'zelja') {
     const now = Date.now();
     if (rec.lastWish && now - rec.lastWish < 2 * 60e3) return json({ error: 'prebrzo' }, 429);
@@ -48,7 +58,7 @@ export default async (req, context) => {
   if (action === 'test') {
     const sent = await sendToPair(body.pair, rec, { title: 'Gumena bombona 🧸', body: 'Probno obaveštenje. Ako ovo vidiš, notifikacije rade! 🎉', tag: 'test' });
     await store.setJSON(body.pair, rec);
-    return json({ ok: true, sent });
+    return json({ ok: true, sent, devices: rec.subs.map(subLabel) });
   }
   return json({ error: 'unknown' }, 404);
 };
