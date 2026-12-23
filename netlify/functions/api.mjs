@@ -1,6 +1,6 @@
-import { pairs, vapid, validPair, sendToPair, json } from './shared.mjs';
+import { pairs, vapid, validPair, sendToPair, json, ZELJE, pick } from './shared.mjs';
 
-// /api/vapid, /api/subscribe, /api/ping, /api/test
+// /api/vapid, /api/subscribe, /api/ping, /api/test, /api/zelja
 export default async (req, context) => {
   const action = context.params.action;
   if (action === 'vapid') return json({ publicKey: (await vapid()).publicKey });
@@ -25,8 +25,25 @@ export default async (req, context) => {
     const last = body.last === null ? null : Number(body.last);
     if (last !== null && !Number.isFinite(last)) return json({ error: 'bad last' }, 400);
     rec.last = last;
+    if (body.months && typeof body.months === 'object') {
+      rec.months = rec.months || {};
+      for (const [ym, n] of Object.entries(body.months).slice(0, 6))
+        if (/^\d{4}-\d{2}$/.test(ym) && Number.isInteger(n) && n >= 0 && n < 100000) rec.months[ym] = n;
+      // čuvaj samo poslednjih 6 meseci
+      const keep = Object.keys(rec.months).sort().slice(-6);
+      rec.months = Object.fromEntries(keep.map(k => [k, rec.months[k]]));
+    }
     await store.setJSON(body.pair, rec);
     return json({ ok: true });
+  }
+  if (action === 'zelja') {
+    const now = Date.now();
+    if (rec.lastWish && now - rec.lastWish < 2 * 60e3) return json({ error: 'prebrzo' }, 429);
+    rec.lastWish = now;
+    const from = typeof body.from === 'string' ? body.from : '';
+    const sent = await sendToPair(body.pair, rec, { title: 'Gumena bombona 🧸', body: pick(ZELJE), tag: 'zelja' }, from);
+    await store.setJSON(body.pair, rec);
+    return json({ ok: true, sent });
   }
   if (action === 'test') {
     const sent = await sendToPair(body.pair, rec, { title: 'Gumena bombona 🧸', body: 'Probno obaveštenje. Ako ovo vidiš, notifikacije rade! 🎉', tag: 'test' });

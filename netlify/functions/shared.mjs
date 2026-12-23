@@ -11,6 +11,17 @@ export const SALE = [
   'Bombone ne jedu same sebe, znate 😉',
 ];
 
+export const ZELJE = [
+  'Neko ovde jako želi bombonu 🤤🧸',
+  'Hitna dostava: jedna bombona, molim 😏',
+  'Gumeni meda javlja: drugoj strani se jede bombona 🍬',
+  'Šećer je pao, tražim pojačanje 🧸',
+  'Kesica bombona te čeka. Samo kažem 😉',
+];
+export const pick = a => a[Math.floor(Math.random() * a.length)];
+export const MONTHS = ['januaru','februaru','martu','aprilu','maju','junu','julu','avgustu','septembru','oktobru','novembru','decembru'];
+export const bombonaWord = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'bombona' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'bombone' : 'bombona'; };
+
 export const pairs = () => getStore({ name: 'parovi', consistency: 'strong' });
 const config = () => getStore({ name: 'podesavanja', consistency: 'strong' });
 
@@ -30,17 +41,18 @@ export async function vapid() {
 export const validPair = p => typeof p === 'string' && /^[0-9a-f]{32}$/.test(p);
 
 // Šalje obaveštenje na sve telefone para; izbacuje pretplate koje više ne važe.
-export async function sendToPair(pairId, rec, payload) {
+export async function sendToPair(pairId, rec, payload, exceptEndpoint = '') {
   await vapid();
   let sent = 0;
   const keep = [];
   for (const sub of rec.subs || []) {
+    if (exceptEndpoint && sub.endpoint === exceptEndpoint) { keep.push(sub); continue; }
     try {
       await webpush.sendNotification(sub, JSON.stringify(payload), { TTL: 24 * 3600, urgency: 'normal' });
       sent++; keep.push(sub);
     } catch (err) {
       if (err.statusCode === 404 || err.statusCode === 410) continue; // telefon odjavljen
-      console.error('push greška', err.statusCode, err.body, err.message);
+      console.error('push greška', err.statusCode, err.body || err.message);
       keep.push(sub);
     }
   }

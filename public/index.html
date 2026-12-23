@@ -61,6 +61,28 @@
   .foot { text-align:center; margin-top:18px; }
   .pair { background:var(--card); border-radius:14px; padding:14px; margin-bottom:14px; text-align:center; }
   .pair .add { justify-content:center; }
+  .mood { display:flex; align-items:center; gap:14px; background:var(--card); border-radius:14px; padding:12px 14px; margin:-6px 0 12px; }
+  .mood .bear { position:relative; width:72px; height:72px; flex:none; }
+  .mood .bear img { width:72px; height:72px; border-radius:16px; transition:filter .6s, transform .6s; }
+  .mood .bear .face { position:absolute; right:-6px; bottom:-6px; font-size:26px; }
+  .mood .bear .crown { position:absolute; left:50%; top:-20px; transform:translateX(-50%); font-size:24px; }
+  .mood b#moodTxt { display:block; font-size:15px; margin-bottom:2px; }
+  .mood .timer { background:none; padding:0; margin:0; text-align:left; }
+  .medals { display:flex; gap:8px; justify-content:center; margin:0 0 12px; }
+  .medal { background:var(--card); border-radius:999px; padding:6px 12px; font-size:13px; opacity:.35; }
+  .medal.got { opacity:1; border:1px solid var(--acc2); }
+  .records { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:16px; }
+  .rec { background:var(--card); border-radius:14px; padding:10px 12px; }
+  .rec b { display:block; font-size:18px; color:var(--acc2); }
+  .rec span { font-size:12px; color:var(--mut); }
+  .rate { display:inline-flex; gap:2px; }
+  .rate span { cursor:pointer; font-size:18px; filter:grayscale(1); opacity:.35; user-select:none; }
+  .rate span.on { filter:none; opacity:1; }
+  .add .rate { align-items:center; padding:0 4px; }
+  .wish { margin-top:0; background:var(--card); border-color:var(--acc); }
+  .toast { position:fixed; left:50%; top:20px; transform:translateX(-50%); background:var(--acc); color:#fff; padding:12px 18px; border-radius:14px; font-weight:600; z-index:20; box-shadow:0 6px 24px rgba(0,0,0,.4); text-align:center; max-width:90vw; }
+  .confetti { position:fixed; top:-20px; width:10px; height:14px; z-index:19; pointer-events:none; animation:fall linear forwards; }
+  @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
   code { background:var(--bg); padding:2px 6px; border-radius:6px; font-size:15px; }
 </style>
 </head>
@@ -80,7 +102,17 @@
     <div class="stat"><b id="sYear">0</b><span>ova godina</span></div>
   </div>
 
-  <div class="timer" id="timer"></div>
+  <div class="mood">
+    <div class="bear"><img src="/icon-192.png" id="moodImg" alt=""><span class="crown" id="crown"></span><span class="face" id="moodFace"></span></div>
+    <div><b id="moodTxt"></b><div class="timer" id="timer"></div></div>
+  </div>
+  <div class="medals" id="medals"></div>
+  <div class="records">
+    <div class="rec"><b id="rDay">7</b><span>rekord u jednom danu</span></div>
+    <div class="rec"><b id="rStreak">0</b><span>najduži niz dana</span></div>
+    <div class="rec"><b id="rDrought">–</b><span>najduža suša</span></div>
+    <div class="rec"><b id="rMonth">–</b><span>najslađi mesec</span></div>
+  </div>
 
   <div class="nav">
     <button id="prev" aria-label="Prethodni mesec">‹</button>
@@ -90,6 +122,7 @@
   <div class="grid" id="grid"></div>
 
   <button class="pri quick" id="quick">+ Bombona sada</button>
+  <button class="quick wish" id="wish" hidden>🤤 Jede mi se bombona</button>
 
   <div class="tools">
     <button id="exp">Sačuvaj rezervnu kopiju</button>
@@ -99,8 +132,8 @@
     <input type="file" id="file" accept="application/json" hidden>
   </div>
   <details class="notif" id="notifBox" hidden>
-    <summary>🔔 Podsetnik posle 48h</summary>
-    <p class="muted">Ako 48 sati niko od vas ne upiše bombonu, oboma stigne šaljivo obaveštenje na telefon.</p>
+    <summary>🔔 Notifikacije</summary>
+    <p class="muted">Stižu vam: šaljiv podsetnik ako 48 sati nema bombone, poruka kad neko klikne „Jede mi se bombona" i mesečni pregled prvog u mesecu.</p>
     <p id="pushHint" class="muted"></p>
     <button class="pri" id="pushOn">Uključi notifikacije na ovom telefonu</button>
     <button id="testNotif">Pošalji probno obaveštenje</button>
@@ -115,6 +148,7 @@
     <div class="add">
       <input type="time" id="mTime">
       <input type="text" id="mNote" placeholder="Beleška (opciono)" maxlength="200">
+      <span class="rate" id="mRate"></span>
       <button class="pri" id="mAdd">Dodaj</button>
     </div>
     <div class="foot"><button id="mClose">Zatvori</button></div>
@@ -186,15 +220,118 @@ function render() {
     g.appendChild(el);
   }
   if (openKey) renderModal();
+  renderRecords();
   if (typeof tickTimer === 'function') tickTimer();
+}
+
+// ===== REKORDI I MEDALJE =====
+const DAY_RECORD_START = 7; // vaš rekord pre aplikacije
+const bombonaWord = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'bombona' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'bombone' : 'bombona'; };
+function entryTimes() {
+  const out = [];
+  for (const k in data) for (const e of data[k]) {
+    const [y, m, d] = k.split('-').map(Number);
+    const [hh, mm] = (e.time || '00:00').split(':').map(Number);
+    out.push(new Date(y, m - 1, d, hh || 0, mm || 0).getTime());
+  }
+  return out.filter(t => t <= Date.now() + 60000).sort((a, b) => a - b);
+}
+function fmtDur(ms) {
+  const h = Math.floor(ms / 3600e3), d = Math.floor(h / 24);
+  return d ? `${d}d ${h % 24}h` : `${h}h`;
+}
+function renderRecords() {
+  const keys = Object.keys(data).filter(k => data[k].length).sort();
+  let dayMax = DAY_RECORD_START;
+  for (const k of keys) dayMax = Math.max(dayMax, data[k].length);
+  // najduži niz uzastopnih dana
+  let best = 0, run = 0, prev = null;
+  for (const k of keys) {
+    const t = new Date(k + 'T12:00:00').getTime();
+    run = prev !== null && Math.round((t - prev) / 864e5) === 1 ? run + 1 : 1;
+    best = Math.max(best, run); prev = t;
+  }
+  // najduža suša (najveći razmak između dve bombone, uključujući trenutni)
+  const ts = entryTimes();
+  let gap = 0;
+  for (let i = 1; i < ts.length; i++) gap = Math.max(gap, ts[i] - ts[i - 1]);
+  if (ts.length) gap = Math.max(gap, Date.now() - ts[ts.length - 1]);
+  // najslađi mesec
+  const months = {};
+  for (const k of keys) months[k.slice(0, 7)] = (months[k.slice(0, 7)] || 0) + data[k].length;
+  let topM = null;
+  for (const ym in months) if (!topM || months[ym] > months[topM]) topM = ym;
+  document.getElementById('rDay').textContent = dayMax;
+  document.getElementById('rStreak').textContent = best ? `${best} ${best === 1 ? 'dan' : 'dana'}` : '0';
+  document.getElementById('rDrought').textContent = ts.length ? fmtDur(gap) : '–';
+  document.getElementById('rMonth').textContent = topM ? `${MONTHS[+topM.slice(5) - 1]} · ${months[topM]}` : '–';
+  renderMedals();
+}
+const MEDALS = [[10, '🥉'], [50, '🥈'], [100, '👑']];
+const MEDAL_KEY = 'gumena-bombona-medalja';
+let firstMedalCheck = true;
+function renderMedals() {
+  const total = count();
+  document.getElementById('medals').innerHTML = MEDALS.map(([n, ico]) =>
+    `<span class="medal${total >= n ? ' got' : ''}">${ico} ${n}</span>`).join('');
+  const got = MEDALS.filter(([n]) => total >= n);
+  document.getElementById('crown').textContent = got.length ? '👑' : '';
+  const top = got.length ? got[got.length - 1][0] : 0;
+  const seen = +(localStorage.getItem(MEDAL_KEY) || 0);
+  if (top > seen) {
+    localStorage.setItem(MEDAL_KEY, String(top));
+    // ne slavi pri prvom učitavanju ako su sve medalje već odavno osvojene
+    if (!(firstMedalCheck && seen === 0 && top > 10)) celebrate(`Meda je dobio medalju za ${top} bombona! ${got[got.length - 1][1]}`);
+  }
+  if (Object.keys(data).length) firstMedalCheck = false;
+}
+function toast(msg, ms = 3500) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms);
+}
+function celebrate(msg) {
+  toast(msg, 4500);
+  const colors = ['#e0457b', '#ff7aa8', '#ffd166', '#06d6a0', '#118ab2', '#ffffff'];
+  for (let i = 0; i < 120; i++) {
+    const c = document.createElement('div'); c.className = 'confetti';
+    c.style.left = Math.random() * 100 + 'vw';
+    c.style.background = colors[i % colors.length];
+    c.style.animationDuration = 2 + Math.random() * 2.5 + 's';
+    c.style.animationDelay = Math.random() * 0.8 + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 5500);
+  }
 }
 
 function openDay(k) {
   openKey = k;
   document.getElementById('mTime').value = nowTime();
   document.getElementById('mNote').value = '';
+  newRating = 0; renderNewRate();
   document.getElementById('modal').classList.add('open');
   renderModal();
+}
+
+// ocena 1-5 meda
+let newRating = 0;
+function rateEl(value, onPick) {
+  const w = document.createElement('span'); w.className = 'rate';
+  for (let i = 1; i <= 5; i++) {
+    const s = document.createElement('span'); s.textContent = '🧸';
+    if (i <= value) s.className = 'on';
+    s.title = `${i}/5`;
+    s.onclick = ev => { ev.stopPropagation(); onPick(i === value ? 0 : i); };
+    w.appendChild(s);
+  }
+  return w;
+}
+function renderNewRate() {
+  const box = document.getElementById('mRate');
+  box.replaceChildren(...rateEl(newRating, v => { newRating = v; renderNewRate(); }).childNodes);
+}
+function setRating(k, i, v) {
+  const e = data[k][i];
+  if (fb && pairCode && e.id) { fb.update(e.id, { rating: v }); return; }
+  e.rating = v; save(); render();
 }
 
 function renderModal() {
@@ -209,6 +346,7 @@ function renderModal() {
     row.innerHTML = `<span class="t"></span><span class="note"></span><button aria-label="Obriši">✕</button>`;
     row.querySelector('.t').textContent = e.time || '—';
     row.querySelector('.note').textContent = e.note || '';
+    row.insertBefore(rateEl(e.rating || 0, v => setRating(openKey, i, v)), row.querySelector('button'));
     row.querySelector('button').onclick = () => {
       if (!confirm('Obrisati ovu bombonu?')) return;
       removeEntry(openKey, i);
@@ -218,8 +356,8 @@ function renderModal() {
 }
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-function addEntry(k, time, note) {
-  const e = { id: newId(), time, note };
+function addEntry(k, time, note, rating = 0) {
+  const e = { id: newId(), time, note, rating };
   if (fb && pairCode) { fb.add(k, e); return; }
   (data[k] ||= []).push(e);
   data[k].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
@@ -234,8 +372,9 @@ function removeEntry(k, i) {
 }
 
 document.getElementById('mAdd').onclick = () => {
-  addEntry(openKey, document.getElementById('mTime').value, document.getElementById('mNote').value.trim());
+  addEntry(openKey, document.getElementById('mTime').value, document.getElementById('mNote').value.trim(), newRating);
   document.getElementById('mNote').value = '';
+  newRating = 0; renderNewRate();
 };
 document.getElementById('mClose').onclick = () => { openKey = null; document.getElementById('modal').classList.remove('open'); };
 document.getElementById('modal').onclick = e => { if (e.target.id === 'modal') document.getElementById('mClose').click(); };
@@ -287,6 +426,7 @@ function lastEntryTime() {
 function tickTimer() {
   const el = document.getElementById('timer');
   const t = lastEntryTime();
+  updateMood(t);
   if (t === null) { el.innerHTML = '<span>Još nema nijedne bombone</span>'; return; }
   let s = Math.max(0, Math.floor((Date.now() - t) / 1000));
   const d = Math.floor(s / 86400); s %= 86400;
@@ -296,6 +436,27 @@ function tickTimer() {
   el.innerHTML = `<b>${txt}</b><span>od poslednje bombone</span>`;
 }
 setInterval(tickTimer, 1000);
+
+// ===== RASPOLOŽENJE MEDE =====
+const MOODS = [ // [do koliko sati, tekst, emoji, filter]
+  [6, 'Meda je presrećan', '😍', 'none'],
+  [24, 'Meda je zadovoljan', '😊', 'saturate(.9)'],
+  [48, 'Medi fali bombona', '😐', 'saturate(.6)'],
+  [72, 'Meda je tužan', '😢', 'grayscale(.5)'],
+  [Infinity, 'Meda plače, hitno bombonu!', '😭', 'grayscale(.9)'],
+];
+let lastMood = '';
+function updateMood(t) {
+  const h = t === null ? Infinity : (Date.now() - t) / 3600e3;
+  const [, txt, face, filter] = MOODS.find(m => h < m[0]);
+  if (txt === lastMood) return;
+  lastMood = txt;
+  document.getElementById('moodTxt').textContent = t === null ? 'Meda čeka prvu bombonu' : txt;
+  document.getElementById('moodFace').textContent = face;
+  const img = document.getElementById('moodImg');
+  img.style.filter = filter;
+  img.style.transform = h >= 48 ? 'rotate(-8deg)' : 'none';
+}
 
 // ===== NOTIFIKACIJE (Web Push preko Netlify funkcija) =====
 let pairId = '';
@@ -312,13 +473,42 @@ function b64urlToBytes(s) {
 }
 // javlja serveru vreme poslednje bombone, da zna kad ističe 48h
 let lastPinged;
+function recentMonths() {
+  const out = {}, now = new Date();
+  for (let i = 0; i < 3; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const ym = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+    out[ym] = count(k => k.startsWith(ym));
+  }
+  return out;
+}
 async function pingLast() {
   if (!pairId) return;
-  const last = lastEntryTime();
-  if (last === lastPinged) return;
-  lastPinged = last;
-  try { const r = await api('ping', { pair: pairId, last }); if (!r.ok) lastPinged = undefined; } catch { lastPinged = undefined; }
+  const body = { pair: pairId, last: lastEntryTime(), months: recentMonths() };
+  const sig = JSON.stringify(body);
+  if (sig === lastPinged) return;
+  lastPinged = sig;
+  try { const r = await api('ping', body); if (!r.ok) lastPinged = undefined; } catch { lastPinged = undefined; }
 }
+async function myEndpoint() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration('/');
+    const sub = await reg?.pushManager.getSubscription();
+    return sub ? sub.endpoint : '';
+  } catch { return ''; }
+}
+document.getElementById('wish').onclick = async () => {
+  const b = document.getElementById('wish');
+  b.disabled = true;
+  try {
+    const r = await api('zelja', { pair: pairId, from: await myEndpoint() });
+    const j = await r.json();
+    if (r.status === 429) toast('Polako 😏 Možeš opet za par minuta.');
+    else if (!j.sent) toast('Drugi telefon još nije uključio notifikacije.');
+    else toast('Poslato! 😏🧸');
+  } catch { toast('Nije poslato, proveri internet.'); }
+  setTimeout(() => { b.disabled = false; }, 30000);
+};
 const scheduleReminder = pingLast;
 async function enablePush() {
   const hint = document.getElementById('pushHint');
@@ -344,6 +534,7 @@ async function refreshNotifUI() {
   const box = document.getElementById('notifBox');
   const on = !!(fb && pairCode);
   box.hidden = !on;
+  document.getElementById('wish').hidden = !on;
   document.getElementById('privNote').textContent = on
     ? 'Bombone se čuvaju u vašem zajedničkom kalendaru. Vidi ih samo ko ima vaš kod.'
     : 'Podaci se čuvaju samo u ovom browseru na ovom uređaju. Ništa se ne šalje na internet.';
@@ -384,7 +575,8 @@ async function startSync() {
   const col = () => F.collection(db, 'parovi', pairCode, 'bombone');
   let unsub = null;
   fb = {
-    add: (k, e) => F.setDoc(F.doc(col(), e.id), { date: k, time: e.time || '', note: e.note || '', created: F.serverTimestamp() }),
+    add: (k, e) => F.setDoc(F.doc(col(), e.id), { date: k, time: e.time || '', note: e.note || '', rating: e.rating || 0, created: F.serverTimestamp() }),
+    update: (id, fields) => F.setDoc(F.doc(col(), id), fields, { merge: true }),
     del: id => F.deleteDoc(F.doc(col(), id)),
     wipe: async () => { const s = await F.getDocs(col()); await Promise.all(s.docs.map(d => F.deleteDoc(d.ref))); },
     importAll: async d => { for (const k in d) for (const e of d[k]) await fb.add(k, { ...e, id: e.id || newId() }); },
@@ -392,7 +584,7 @@ async function startSync() {
       if (unsub) unsub();
       unsub = F.onSnapshot(col(), snap => {
         const nd = {};
-        snap.forEach(doc => { const x = doc.data(); (nd[x.date] ||= []).push({ id: doc.id, time: x.time, note: x.note }); });
+        snap.forEach(doc => { const x = doc.data(); (nd[x.date] ||= []).push({ id: doc.id, time: x.time, note: x.note, rating: x.rating || 0 }); });
         for (const k in nd) nd[k].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
         data = nd; saveLocal(); render(); scheduleReminder();
         showSync(`🔗 Zajednički kalendar · kod: <code>${pairCode}</code>`);
