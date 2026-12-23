@@ -5,3 +5,5 @@ Privatni zajednički kalendar. Statički sajt u `public/`, Netlify funkcije u `n
 - `podsetnik.mjs`: na svakih 15 min šalje Web Push ako je prošlo 48h od poslednje bombone
 
 Podaci o bombonama su u Firebase (Firestore). Netlify Blobs čuva samo pretplate telefona i vreme poslednje bombone.
+
+Podaci se ne nalaze u ovom repozitorijumu.
